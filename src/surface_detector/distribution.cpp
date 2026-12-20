@@ -1,6 +1,7 @@
 #include "distribution.hpp"
 
 #include <Eigen/Dense>
+#include <cmath>
 
 using SurfaceDetector::Distribution;
 
@@ -43,13 +44,13 @@ bool Distribution::subDetection(const Particles& particles, const Particle& part
 
     auto threshold = distributionThresholdRatio * particleDistance;
 
-    if (abs(rij_sum.x()) > threshold) {
+    if (std::abs(rij_sum.x()) > threshold) {
         return true;
 
-    } else if (abs(rij_sum.y()) > threshold) {
+    } else if (std::abs(rij_sum.y()) > threshold) {
         return true;
 
-    } else if (abs(rij_sum.z()) > threshold) {
+    } else if (std::abs(rij_sum.z()) > threshold) {
         return true;
 
     } else {
