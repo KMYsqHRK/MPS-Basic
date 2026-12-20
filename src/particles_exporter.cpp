@@ -180,7 +180,9 @@ void ParticlesExporter::toVtuAscii(const fs::path& path, const double& time, con
 }
 
 void ParticlesExporter::toVtuBinary(const fs::path& path, const double& time, const double& n0ForNumberDensity) {
-    std::ofstream ofs(path);
+    // binary mode: in text mode Windows turns every 0x0A byte of the appended raw data into 0x0D 0x0A,
+    // which shifts the offsets and makes the file unreadable (e.g. by ParaView)
+    std::ofstream ofs(path, std::ios::out | std::ios::binary);
     if (ofs.fail()) {
         cerr << "cannot write " << path << endl;
         std::exit(-1);
