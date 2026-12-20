@@ -71,6 +71,11 @@ void MPS::stepForward() {
     if (settings.pressureCalculationMethod == "Implicit")
         setMinimumPressure(settings.re_forGradient);
     calPressureGradient(settings.re_forGradient);
+    // Reaction must be evaluated with the same positions/pressures as the gradient (before moving particles).
+    // NOTE: it is intentionally NOT updated after the EMPS pressure re-calculation below, because that pressure is
+    // not the one that acted on the fluid in this step (updating it would break momentum conservation).
+    if (computeWallReactionForce)
+        calWallReactionForce(settings.re_forGradient);
     moveParticleUsingPressureGradient();
 
     // Update pressure again when using EMPS
@@ -232,6 +237,39 @@ void MPS::calPressureGradient(const double& re) {
         }
         grad *= a;
         pi.acceleration -= grad / pi.density;
+    }
+}
+
+void MPS::calWallReactionForce(const double& re) {
+    double a      = settings.dim / refValuesForGradient.n0;
+    double volume = std::pow(settings.particleDistance, settings.dim);
+    // Symmetric:        p_ij = (p_j + p_i) / r^2  (conservative; equals p*l0 per wall length for uniform p)
+    // GradientReaction: p_ij identical to calPressureGradient() (exact reaction of the force applied to the fluid;
+    //                   with Implicit it uses the minimum pressure p'_i and underestimates the wall force)
+    bool useMinimumPressure = (wallReactionForceModel == WallReactionForceModel::GradientReaction) &&
+                              (settings.pressureCalculationMethod == "Implicit");
+
+#pragma omp parallel for
+    for (auto& pj : particles) {
+        pj.reactionForce.setZero();
+        if (pj.type != ParticleType::Wall)
+            continue;
+
+        Eigen::Vector3d force = Eigen::Vector3d::Zero();
+        for (auto& neighbor : pj.neighbors) {
+            const Particle& pi = particles[neighbor.id];
+            if (pi.type != ParticleType::Fluid)
+                continue;
+
+            if (neighbor.distance < re) {
+                double w     = weightGrad.weightFn(neighbor.distance, re);
+                double dist2 = (pj.position - pi.position).squaredNorm();
+                double pij   = useMinimumPressure ? (pj.pressure - pi.minimumPressure) / dist2
+                                                  : (pj.pressure + pi.pressure) / dist2;
+                force += (pj.position - pi.position) * pij * w;
+            }
+        }
+        pj.reactionForce = volume * a * force;
     }
 }
 

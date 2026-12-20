@@ -63,6 +63,11 @@ public:
     double sourceTerm            = 0;                   ///< source term of the particle
     double minimumPressure       = 0;                   ///< minimum pressure of the particle
 
+    /// Force [N (per unit depth in 2D)] exerted on this Wall particle by neighbouring fluid particles through the
+    /// pressure gradient term (exact reaction of the force acting on the fluid). Only updated when
+    /// MPS::computeWallReactionForce is true (used by the fluid-structure coupling layer).
+    Eigen::Vector3d reactionForce = Eigen::Vector3d::Zero();
+
     std::vector<Neighbor> neighbors; ///< neighbors of the particle
 
     /**

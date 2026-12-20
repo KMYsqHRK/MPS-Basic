@@ -37,6 +37,17 @@ public:
 
     double courant{}; ///< Maximum courant number among all particles
 
+    /// If true, Particle::reactionForce of Wall particles is updated in every step (fluid-structure coupling).
+    /// Default false: standalone behaviour is unchanged.
+    bool computeWallReactionForce = false;
+
+    /// How Particle::reactionForce is evaluated (see calWallReactionForce()).
+    enum class WallReactionForceModel {
+        Symmetric,       ///< (p_i + p_j): conservative pair force, correct total force for uniform pressure (default)
+        GradientReaction ///< exact reaction of calPressureGradient() (uses p'_i with Implicit)
+    };
+    WallReactionForceModel wallReactionForceModel = WallReactionForceModel::Symmetric;
+
     MPS() = default;
 
     MPS(const Input& input,
@@ -122,6 +133,24 @@ private:
      * the particle \f$i\f$.
      */
     void calPressureGradient(const double& re);
+
+    /**
+     * @brief calculate the pressure force exerted by the fluid on each Wall particle
+     * @details For every Wall particle j the pair forces with its fluid neighbours i are gathered:
+     * \f[
+     * \mathbf{F}_j = V\frac{d}{n^0}\sum_{i\in\mathrm{fluid}} p_{ij}(\mathbf{r}_j-\mathbf{r}_i) w_{ij},\quad V = l_0^d
+     * \f]
+     * - Symmetric (default): \f$p_{ij} = (p_i + p_j)/r_{ij}^2\f$. Antisymmetric pair force; for a uniform pressure
+     *   p on a flat lattice wall it gives exactly p per unit wall area.
+     * - GradientReaction: the same \f$p_{ij}\f$ as calPressureGradient() (with Implicit,
+     *   \f$(p_j - p'_i)/r_{ij}^2\f$), i.e. the exact reaction of the force applied to the fluid. Because only the
+     *   pressure difference to the local minimum p'_i is transmitted, it underestimates the wall force (~1/5 of the
+     *   hydrostatic force in the elastic-gate benchmark).
+     *
+     * Must be called right after calPressureGradient() and before the particles are moved. Implemented as a gather
+     * (loop over Wall particles) so that it is race free.
+     */
+    void calWallReactionForce(const double& re);
 
     /**
      * @brief move particles in correction step
